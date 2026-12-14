@@ -29,6 +29,7 @@ import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
+import { ServerPairing, ServerPairingButton } from "./ServerPairing";
 import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
 import {
   autoConnectReport,
@@ -121,6 +122,7 @@ function PairingForm({
       mountedRef.current = false;
     };
   }, []);
+  const [waitingForServer, setWaitingForServer] = useState(false);
   const [scannerLocked, setScannerLocked] = useState(false);
   const showSignIn = account === "signed-out" || account === "loading";
   const signInFirst = showSignIn && !routeFor && !routePairingUrl;
@@ -199,6 +201,11 @@ function PairingForm({
     }
   };
 
+  const paired = () => {
+    if (!navigation.canGoBack()) navigation.dispatch(StackActions.replace("Home"));
+    else leaveSettingsPage(navigation, workspaceHasColumns(), "SettingsEnvironments");
+  };
+
   const handleSubmit = async () => {
     const pairingUrl = buildPairingUrl(hostInput, codeInput);
     setOwnAttempt(true);
@@ -215,16 +222,21 @@ function PairingForm({
         ? Haptics.NotificationFeedbackType.Success
         : Haptics.NotificationFeedbackType.Error,
     );
-    if (outcome.ok) {
-      // Replacing with Home would nest it inside any sheet below; return to the opener.
-      if (!navigation.canGoBack()) {
-        navigation.dispatch(StackActions.replace("Home"));
-      } else {
-        // Added from the Settings list, the new environment shows on Environments.
-        leaveSettingsPage(navigation, workspaceHasColumns(), "SettingsEnvironments");
-      }
-    }
+    if (outcome.ok) paired();
   };
+
+  if (waitingForServer) {
+    return (
+      <SettingsScreen title={gt`Pair via server request`}>
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={{ padding: 16 }}
+        >
+          <ServerPairing onCancel={() => setWaitingForServer(false)} onPaired={paired} />
+        </ScrollView>
+      </SettingsScreen>
+    );
+  }
 
   const signIn = showSignIn ? (
     <View className="gap-2">
@@ -274,6 +286,9 @@ function PairingForm({
       >
         <View collapsable={false} className="gap-6.5">
           {signInFirst ? signIn : null}
+          {!routeFor && !linked && !connecting ? (
+            <ServerPairingButton onPress={() => setWaitingForServer(true)} />
+          ) : null}
           <PairingScanCard
             compact={signInFirst}
             cameraActive={cameraActive}

@@ -9,8 +9,13 @@ const { Children, harness } = vi.hoisted(() => ({
     // The app-wide error slot other features (composer sends, branch refreshes) write to.
     pendingConnectionError: null as string | null,
     connectPress: vi.fn(),
+    listen: vi.fn(async () => ({ id: "request-1", label: "My Mac", host: "http://10.0.0.2:3773" })),
+    cancel: vi.fn(async () => {}),
+    complete: vi.fn(async () => {}),
+    approve: vi.fn(async () => ({ _tag: "Success", value: true })),
     isFocused: true,
     navigation: {
+      addListener: () => () => {},
       canGoBack: () => true,
       goBack: vi.fn(),
       dispatch: vi.fn(),
@@ -22,6 +27,7 @@ const { Children, harness } = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  AppState: { addEventListener: () => ({ remove: vi.fn() }) },
   ActivityIndicator: () => null,
   View: Children,
   Pressable: Children,
@@ -52,7 +58,16 @@ vi.mock("expo-haptics", () => ({
   notificationAsync: harness.haptics,
   NotificationFeedbackType: { Success: "success", Error: "error" },
 }));
-vi.mock("../../components/ui/ListRow", () => ({ ListRow: () => null }));
+vi.mock("../../components/ui/ListRow", () => ({
+  ListRow: ({ label, onPress }: { label: string; onPress: () => void }) => (
+    <button onClick={onPress}>{label}</button>
+  ),
+}));
+vi.mock("../../components/ui/Button", () => ({
+  Button: ({ label, onPress }: { label: string; onPress: () => void }) => (
+    <button onClick={onPress}>{label}</button>
+  ),
+}));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Children }));
 vi.mock("../../components/ui/AppText", () => ({
@@ -105,6 +120,11 @@ vi.mock("../layout/workspace/workspace-selection-store", () => ({
   workspaceHasColumns: () => false,
 }));
 vi.mock("../cloud/publicConfig", () => ({ hasCloudPublicConfig: () => false }));
+vi.mock("../../connection/serverPairing", () => ({
+  serverPairing: { listen: harness.listen, cancel: harness.cancel, complete: harness.complete },
+  acceptServerPairing: {},
+}));
+vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => harness.approve }));
 vi.mock("./CloudEnvironmentRows", () => ({ CloudEnvironmentRows: () => null }));
 vi.mock("./environmentSections", () => ({
   splitEnvironmentSections: () => ({ connectedCloudEnvironments: [] }),
@@ -163,6 +183,38 @@ it("splits a pasted pairing link and preserves the code during address edits", (
       expect(address.value).toBe(value);
       expect(code.value).toBe("replacement-code");
     }
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("listens only on request, closes on decline, and acknowledges only after saving", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("__DEV__", false);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const tap = async (label: string) => {
+    const button = Array.from(container.querySelectorAll("button")).find(
+      (item) => item.textContent === label,
+    );
+    expect(button).toBeDefined();
+    await act(async () => button!.click());
+  };
+  try {
+    act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
+    expect(harness.listen).not.toHaveBeenCalled();
+    await tap("Pair via server request");
+    expect(container.textContent).toContain("My Mac");
+    expect(container.textContent).toContain("http://10.0.0.2:3773");
+    await tap("Decline");
+    expect(harness.cancel).toHaveBeenCalled();
+    expect(harness.approve).not.toHaveBeenCalled();
+    expect(harness.complete).not.toHaveBeenCalled();
+    await tap("Pair via server request");
+    await tap("Accept");
+    expect(harness.approve).toHaveBeenCalledTimes(1);
+    expect(harness.complete).toHaveBeenCalledWith("request-1", true);
+    expect(harness.leaveSettingsPage).toHaveBeenCalledTimes(1);
   } finally {
     act(() => root.unmount());
   }
