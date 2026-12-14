@@ -20,6 +20,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { ComposerSurface } from "../../components/ComposerSurface";
+import { Menu } from "../../components/ui/Menu";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
@@ -160,7 +161,14 @@ export function ComposerDictationLevelPill(props: {
   );
 }
 
+type VoiceModeChoice = {
+  readonly canDictate: boolean;
+  readonly start: (mode: "dictation" | "audio") => void;
+};
+
 function VoiceActionButton(props: {
+  readonly modeChoice?: VoiceModeChoice;
+  readonly rawAudio?: boolean;
   readonly size?: "regular" | "large";
   readonly accessibilityLabel: string;
   readonly disabled?: boolean;
@@ -175,7 +183,7 @@ function VoiceActionButton(props: {
   const touchIcon = useRef<AppSymbolName | null>(null);
   const iconSize = Math.round((props.size === "large" ? 24 : 20) * scale);
 
-  return (
+  const button = (
     <Pressable
       accessibilityLabel={props.accessibilityLabel}
       accessibilityRole="button"
@@ -214,6 +222,34 @@ function VoiceActionButton(props: {
         />
       )}
     </Pressable>
+  );
+  const choice = props.modeChoice;
+  if (!choice || props.disabled) return button;
+  return (
+    <Menu
+      accessibilityLabel={gt`Voice`}
+      shouldOpenOnLongPress={choice.canDictate || props.rawAudio === true}
+      actions={[
+        {
+          id: "dictation",
+          title: gt`Start dictation`,
+          subtitle: gt`Insert text into the draft`,
+          attributes: { disabled: !choice.canDictate },
+          state: !props.rawAudio && choice.canDictate ? "on" : "off",
+        },
+        {
+          id: "audio",
+          title: gt`Record audio`,
+          subtitle: gt`Attach a WAV for the model`,
+          state: props.rawAudio ? "on" : "off",
+        },
+      ]}
+      onPressAction={({ nativeEvent: { event } }) => {
+        if (event === "audio" || (event === "dictation" && choice.canDictate)) choice.start(event);
+      }}
+    >
+      {button}
+    </Menu>
   );
 }
 
@@ -284,6 +320,7 @@ export function ComposerDictationButton(props: {
   readonly state: VoiceInputState;
   readonly statusLabel: string | null;
   readonly rawAudio?: boolean;
+  readonly modeChoice?: VoiceModeChoice;
   readonly isAvailable: boolean;
   readonly disabled?: boolean;
   readonly onStart: () => void;
@@ -328,6 +365,8 @@ export function ComposerDictationButton(props: {
       disabled={busy || (!recording && props.disabled)}
       icon={recording ? "stop.fill" : "mic"}
       loading={busy}
+      rawAudio={props.rawAudio}
+      modeChoice={busy || recording || openSettings ? undefined : props.modeChoice}
       onCancel={busy || recording ? props.onCancel : undefined}
       onPress={
         recording

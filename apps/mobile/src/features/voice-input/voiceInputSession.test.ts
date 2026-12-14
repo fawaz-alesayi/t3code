@@ -255,6 +255,28 @@ describe("global voice input", () => {
     },
   );
 
+  it("keeps a one-off audio attachment out of transcription and the next dictation", async () => {
+    const { session, prepare, recorder } = createSession();
+    const commit = vi.fn();
+    const attach = vi.fn(async () => {});
+    const target = createVoiceInputTarget("first", () => "draft", commit, { start: 5, end: 5 });
+
+    await session.start({ ...target, recordingHandler: attach });
+    expect(session.queueSend("first", vi.fn())).toBe(false);
+    await session.controller.stop();
+    expect(attach).toHaveBeenCalledWith(
+      recorder.uri,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(prepare).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
+
+    await session.start(target);
+    await session.controller.stop();
+    expect(attach).toHaveBeenCalledOnce();
+    expect(commit).toHaveBeenCalledWith("draft spoken text", { start: 17, end: 17 });
+  });
+
   it("finishes the original draft at the recording limit while it is off screen", async () => {
     const { session, recorder } = createSession();
     const commit = vi.fn();

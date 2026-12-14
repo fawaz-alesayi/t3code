@@ -364,7 +364,11 @@ export function SettingsVoiceRouteScreen() {
           <SettingsSection>
             <SettingsSwitchRow
               label={gt`Raw audio`}
-              subtitle={gt`Attach a recording instead of transcribing it when the model supports audio.`}
+              subtitle={
+                Platform.OS === "ios"
+                  ? gt`Tap the mic to record audio by default on supported models. Hold it to choose for one message.`
+                  : gt`Attach a recording instead of transcribing it when the model supports audio.`
+              }
               value={
                 AsyncResult.isSuccess(preferences) && preferences.value.rawAudioEnabled === true
               }

@@ -129,7 +129,7 @@ import {
   VoiceWaveform,
 } from "../voice-input/ComposerDictationControl";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
-import { rawAudioChoiceAtom } from "../voice-input/VoiceInputProvider";
+import { rawAudioAvailableAtom, rawAudioChoiceAtom } from "../voice-input/VoiceInputProvider";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { attachVoiceRecording } from "../voice-input/rawAudio";
 import { hasEnvironmentVoiceCapture } from "../voice-input/voiceDestination";
@@ -470,6 +470,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     offersSideChat: props.offersSideChat === true,
   });
   const rawAudioEnabled = useAtomValue(rawAudioChoiceAtom);
+  const rawAudioAvailable = useAtomValue(rawAudioAvailableAtom);
   const showingAudioHint = useRef(false);
   const closeInspectorSheet = use(InspectorSheetContext);
   const savePreferences = useAtomCommand(saveMobilePreferences);
@@ -484,16 +485,19 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const voiceInput = useVoiceInputController({
     disabled: composerLocked,
     ownerKey: composerDraftKey,
-    recordingHandler:
-      acceptsAudio && rawAudioEnabled
-        ? (uri, { signal }) =>
-            attachVoiceRecording({
-              draftKey: composerDraftKey,
-              uri,
-              signal,
-              maxBytes: maxAudioBytes,
-              existingCount: queuedEditAttachments.length,
-            })
+    recording:
+      acceptsAudio && rawAudioAvailable
+        ? {
+            byDefault: rawAudioEnabled === true,
+            attach: (uri, { signal }) =>
+              attachVoiceRecording({
+                draftKey: composerDraftKey,
+                uri,
+                signal,
+                maxBytes: maxAudioBytes,
+                existingCount: queuedEditAttachments.length,
+              }),
+          }
         : null,
     label: props.selectedThread.title || gt`Untitled thread`,
     readDraftMessage: () => getComposerDraftSnapshot(composerDraftKey).text,
@@ -504,7 +508,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   });
   const startVoiceInput = () => {
     if (showingAudioHint.current) return;
-    if (!acceptsAudio || rawAudioEnabled !== undefined) return voiceInput.start();
+    if (rawAudioAvailable || !acceptsAudio || rawAudioEnabled !== undefined)
+      return voiceInput.start();
     showingAudioHint.current = true;
     const dismiss = () => {
       showingAudioHint.current = false;
@@ -1235,6 +1240,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   state={voiceInput.state}
                   statusLabel={voicePresentation.statusLabel}
                   rawAudio={acceptsAudio && rawAudioEnabled === true}
+                  modeChoice={
+                    Platform.OS === "ios" && acceptsAudio && rawAudioAvailable
+                      ? { canDictate: voiceInput.canDictate, start: voiceInput.start }
+                      : undefined
+                  }
                   isAvailable={voiceInput.isAvailable}
                   disabled={isSubmissionLocked}
                   onStart={startVoiceInput}

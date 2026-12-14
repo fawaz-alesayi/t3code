@@ -76,7 +76,13 @@ export const rawAudioChoiceAtom = Atom.make((get) => {
   const preferences = get(mobilePreferencesAtom);
   return AsyncResult.isSuccess(preferences) && preferences.value.dictationEnabled !== false
     ? preferences.value.rawAudioEnabled
-    : false;
+    : null;
+});
+
+// On iOS the switch sets the tap default; the menu can still opt in for one recording.
+export const rawAudioAvailableAtom = Atom.make((get) => {
+  const choice = get(rawAudioChoiceAtom);
+  return choice === true || (Platform.OS === "ios" && choice !== null);
 });
 
 const dictationEnabledAtom = Atom.make((get) => {
@@ -160,7 +166,7 @@ export const voiceInputAtom = Atom.make((get) => {
   const session: VoiceInputSession = new VoiceInputSession({
     recorder,
     canStart: (rawAudio) =>
-      rawAudio ? registry.get(rawAudioChoiceAtom) === true : registry.get(voiceInputAvailableAtom),
+      rawAudio ? registry.get(rawAudioAvailableAtom) : registry.get(voiceInputAvailableAtom),
     getTranscriber: () => {
       const route = registry.get(voiceRouteAtom);
       if (route) return route.transcriber;
@@ -208,7 +214,7 @@ export const voiceInputAtom = Atom.make((get) => {
   get.subscribe(voiceRouteAtom, () => {
     if (!session.getSnapshot().rawAudio) session.controller.cancel();
   });
-  get.subscribe(rawAudioChoiceAtom, (enabled) => {
+  get.subscribe(rawAudioAvailableAtom, (enabled) => {
     const { rawAudio, state } = session.getSnapshot();
     if (!enabled && rawAudio && (state.phase === "preparing" || state.phase === "error")) {
       session.controller.cancel();

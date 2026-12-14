@@ -4,7 +4,9 @@ Dictate into the composer, citation comments, diff/file annotations, PR comments
 
 ## Send a recording
 
-Turn on **Settings → Voice → Raw audio** on this device to record a message for a model that accepts audio. Stop the microphone to add the recording to your draft. You can remove it or keep typing. When you send, your text and recording go together in one message. The recording skips transcription and transcript cleanup. Once sent, it stays in the thread for playback.
+On iPhone and iPad, hold the microphone in a thread and choose **Start dictation** for text or **Record audio** to let the model hear your voice. The choice applies to one recording. The menu appears when the model advertises audio input and the environment supports file uploads.
+
+Turn on **Settings → Voice → Raw audio** to make a tap record audio by default on supported models. Stop the microphone to add the recording to your draft. You can remove it or keep typing. When you send, your text and recording go together in one message. The recording skips transcription and transcript cleanup. Once sent, it stays in the thread for playback.
 
 Dictation is the default. It still applies to other editors and models that don’t advertise audio support. You can also attach an existing `.wav` file.
 
